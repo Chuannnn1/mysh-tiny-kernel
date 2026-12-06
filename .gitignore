@@ -1,0 +1,13 @@
+# Binary & generated artifacts
+mysh
+mysh_min
+*.ext4
+*.img
+*.ppm
+bzImage*
+vmlinux*
+linux-*/
+*.tar.xz
+*.log
+rootfs/
+*.pdf
