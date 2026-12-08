@@ -13,9 +13,13 @@
 
 #define MAXTOK 128
 #define HISTLEN 10
+#define MAXBG 64
 
+extern char **environ;
 static char *history[HISTLEN];
 static int hist_count;
+static pid_t bg_pids[MAXBG];
+static int bg_count;
 
 /* ---------------- 工具函式 ---------------- */
 
@@ -94,10 +98,23 @@ static void apply_redirects(const char *in_file, const char *out_file, int appen
     }
 }
 
+static void track_bg(pid_t pid)
+{
+    if (pid > 0 && bg_count < MAXBG)
+        bg_pids[bg_count++] = pid;
+}
+
 static void reap_zombies(void)
 {
-    while (waitpid(-1, NULL, WNOHANG) > 0)
-        ;
+    pid_t p;
+    while ((p = waitpid(-1, NULL, WNOHANG)) > 0) {
+        for (int i = 0; i < bg_count; i++) {
+            if (bg_pids[i] == p) {
+                bg_pids[i] = bg_pids[--bg_count];
+                break;
+            }
+        }
+    }
 }
 
 static void search_dir(const char *dir, const char *kw)
@@ -144,8 +161,64 @@ static int builtin(char **argv, int argc)
         return 1;
     }
     if (strcmp(argv[0], "myhelp") == 0) {
-        printf("內建指令：cd pwd es exit mypid myhelp mytime hist calc\n");
+        printf("內建指令：cd pwd es which clear export unset jobs exit mypid myhelp mytime hist calc\n");
+        printf("重複指令：!!  r  !N\n");
         printf("外部指令：任何在 PATH 裡的程式\n");
+        return 1;
+    }
+    if (strcmp(argv[0], "clear") == 0 || strcmp(argv[0], "cls") == 0) {
+        printf("\033[H\033[2J");
+        fflush(stdout);
+        return 1;
+    }
+    if (strcmp(argv[0], "which") == 0) {
+        if (argc < 2) {
+            printf("用法：which <指令>\n");
+            return 1;
+        }
+        const char *path = getenv("PATH");
+        if (!path)
+            return 1;
+        char *copy = strdup(path), *save = NULL;
+        for (char *dir = strtok_r(copy, ":", &save); dir; dir = strtok_r(NULL, ":", &save)) {
+            char full[1024];
+            snprintf(full, sizeof full, "%s/%s", dir, argv[1]);
+            if (access(full, X_OK) == 0) {
+                printf("%s\n", full);
+                free(copy);
+                return 1;
+            }
+        }
+        free(copy);
+        fprintf(stderr, "%s: not found\n", argv[1]);
+        return 1;
+    }
+    if (strcmp(argv[0], "export") == 0) {
+        if (argc < 2) {
+            for (char **e = environ; *e; e++)
+                printf("%s\n", *e);
+            return 1;
+        }
+        char *eq = strchr(argv[1], '=');
+        if (eq) {
+            *eq = '\0';
+            setenv(argv[1], eq + 1, 1);
+            *eq = '=';
+        } else {
+            fprintf(stderr, "用法：export KEY=VALUE\n");
+        }
+        return 1;
+    }
+    if (strcmp(argv[0], "unset") == 0) {
+        if (argc >= 2)
+            unsetenv(argv[1]);
+        return 1;
+    }
+    if (strcmp(argv[0], "jobs") == 0) {
+        for (int i = 0; i < bg_count; i++)
+            printf("[%d] PID %d running\n", i + 1, bg_pids[i]);
+        if (bg_count == 0)
+            printf("無背景執行中的工作\n");
         return 1;
     }
     if (strcmp(argv[0], "pwd") == 0) {
@@ -224,8 +297,10 @@ static void run_single(char **tok, int n, int background)
     }
     if (!background)
         waitpid(pid, NULL, 0);
-    else
+    else {
+        track_bg(pid);
         printf("[背景] PID %d\n", pid);
+    }
 }
 
 /* ---------------- 執行兩段管線（第 4 課） ---------------- */
@@ -288,6 +363,8 @@ static void run_pipe(char **tok, int n, int pipe_idx, int background)
         waitpid(p1, NULL, 0);
         waitpid(p2, NULL, 0);
     } else {
+        track_bg(p1);
+        track_bg(p2);
         printf("[背景] PID %d %d\n", p1, p2);
     }
 }

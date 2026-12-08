@@ -13,7 +13,7 @@ trap 'sudo umount "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' 
 sudo mount -o loop disk.ext4 "$MNT"
 sudo mkdir -p "$MNT"/{bin,sbin,dev,proc,sys,tmp}
 sudo cp /bin/busybox "$MNT/bin/busybox"
-for cmd in sh ls cat head sleep echo uname mount mkdir ps grep df free id hostname mv rm cp touch; do
+for cmd in sh ls cat head tail sleep echo uname mount mkdir ps grep df free id hostname mv rm cp touch wc sort uniq cut tr sed awk xargs kill top uptime du chmod stat vi env; do
   sudo ln -sf busybox "$MNT/bin/$cmd"
 done
 
