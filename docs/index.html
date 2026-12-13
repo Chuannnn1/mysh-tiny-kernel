@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>作業系統期末專題報告 — Linux 核心極限瘦身與 POSIX Shell (mysh)</title>
+<style>
+  :root {
+    --bg: #eef2f7;
+    --slide-bg: #ffffff;
+    --navy: #0f172a;
+    --navy-2: #1e293b;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --teal: #0d9488;
+    --teal-soft: #f0fdfa;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --red: #dc2626;
+    --red-soft: #fef2f2;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --code-bg: #0f172a;
+    --code-fg: #e2e8f0;
+    --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
+    --sans: "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overflow: hidden;
+  }
+
+  /* Progress bar */
+  .progress-track {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: rgba(15, 23, 42, 0.08);
+    z-index: 100;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--teal));
+    width: 5.88%;
+    transition: width 0.25s ease;
+  }
+
+  /* Viewport */
+  .deck {
+    height: calc(100vh - 54px);
+    width: 100vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 24px 10px;
+  }
+
+  .slide {
+    display: none;
+    width: 100%;
+    max-width: 1220px;
+    height: 100%;
+    max-height: 700px;
+    background: var(--slide-bg);
+    border-radius: 14px;
+    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.12);
+    border: 1px solid var(--border);
+    padding: 28px 36px 24px;
+    flex-direction: column;
+    overflow-y: auto;
+    position: relative;
+  }
+  .slide.active { display: flex; }
+
+  /* Cover Slide */
+  .slide.cover {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #1d4ed8 100%);
+    color: #f8fafc;
+    justify-content: center;
+    padding: 48px 56px;
+    border: none;
+  }
+  .cover .badge {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.25);
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    margin-bottom: 18px;
+    width: fit-content;
+  }
+  .cover h1 {
+    font-size: 40px;
+    line-height: 1.25;
+    font-weight: 800;
+    margin-bottom: 14px;
+    color: #ffffff;
+  }
+  .cover .subtitle {
+    font-size: 19px;
+    color: #cbd5e1;
+    margin-bottom: 30px;
+    line-height: 1.5;
+  }
+  .cover-meta {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 8px;
+  }
+  .cover-box {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .cover-box .lbl { font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
+  .cover-box .val { font-size: 16px; font-weight: 700; color: #ffffff; }
+  .cover-hint {
+    margin-top: 26px;
+    font-size: 13px;
+    color: #cbd5e1;
+    display: flex;
+    gap: 18px;
+    align-items: center;
+  }
+  kbd {
+    display: inline-block;
+    padding: 2px 7px;
+    font-family: var(--mono);
+    font-size: 12px;
+    border-radius: 5px;
+    background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: inherit;
+  }
+
+  /* Header inside normal slides */
+  .slide-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .slide-head .chap {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .slide-head h2 {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--navy);
+    flex: 1;
+  }
+  .slide-head .pnum {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .slide-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+  }
+
+  /* Layout helpers */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .col-60-40 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+  .col-40-60 { display: grid; grid-template-columns: 1fr 1.35fr; gap: 16px; }
+
+  /* Cards & KPI */
+  .card {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 13px 15px;
+  }
+  .card.accent { background: var(--accent-soft); border-color: #bfdbfe; }
+  .card.teal { background: var(--teal-soft); border-color: #99f6e4; }
+  .card.amber { background: var(--amber-soft); border-color: #fde68a; }
+  .card.red { background: var(--red-soft); border-color: #fecaca; }
+
+  .card h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 8px;
+  }
+  .card p, .card li {
+    font-size: 13.5px;
+    line-height: 1.52;
+    color: var(--text);
+  }
+  .card ul, .card ol { padding-left: 18px; }
+  .card li + li { margin-top: 4px; }
+
+  .kpi {
+    border-radius: 10px;
+    padding: 14px 16px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+  }
+  .kpi.teal { border-top-color: var(--teal); }
+  .kpi.amber { border-top-color: var(--amber); }
+  .kpi .k-num { font-size: 27px; font-weight: 800; color: var(--navy); font-family: var(--mono); }
+  .kpi .k-lbl { font-size: 13px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+  .kpi.teal .k-lbl { color: var(--teal); }
+  .kpi.amber .k-lbl { color: var(--amber); }
+  .kpi .k-sub { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+
+  /* Terminal / Code blocks */
+  pre {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    font-family: var(--mono);
+    font-size: 12.2px;
+    line-height: 1.48;
+    padding: 12px 14px;
+    border-radius: 9px;
+    overflow-x: auto;
+    white-space: pre;
+    border: 1px solid #1e293b;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: #e2e8f0;
+    color: #0f172a;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  .c-cmt { color: #94a3b8; }
+  .c-kw { color: #7dd3fc; }
+  .c-str { color: #86efac; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  th, td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    line-height: 1.42;
+  }
+  th {
+    background: var(--navy);
+    color: #f8fafc;
+    font-weight: 700;
+    font-size: 12.5px;
+  }
+  tr:nth-child(even) td { background: #f8fafc; }
+  tr:last-child td { border-bottom: none; }
+
+  .tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .tag.ok { background: #dcfce7; color: #166534; }
+  .tag.off { background: #fee2e2; color: #991b1b; }
+  .tag.info { background: #dbeafe; color: #1e40af; }
+
+  /* Bar chart */
+  .bars { display: flex; flex-direction: column; gap: 10px; }
+  .bar-row { display: grid; grid-template-columns: 185px 1fr 90px; align-items: center; gap: 10px; font-size: 13px; }
+  .bar-track { height: 22px; background: #e2e8f0; border-radius: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding-left: 8px; color: #fff; font-size: 11.5px; font-weight: 700; }
+
+  /* Flow boxes */
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .flow-step {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    flex: 1;
+    min-width: 140px;
+  }
+  .flow-arrow { color: var(--accent); font-weight: 800; font-size: 18px; }
+
+  /* pstack vertical layer diagram */
+  .pstack { display: flex; flex-direction: column; gap: 8px; }
+  .pstack-layer {
+    display: grid;
+    grid-template-columns: 155px 260px 1fr;
+    align-items: center;
+    gap: 12px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-left: 6px solid var(--accent);
+    border-radius: 9px;
+    padding: 9px 14px;
+  }
+  .pstack-layer.l5 { border-left-color: #2563eb; background: #eff6ff; }
+  .pstack-layer.l4 { border-left-color: #dc2626; background: #fef2f2; }
+  .pstack-layer.l3 { border-left-color: #0d9488; background: #f0fdfa; }
+  .pstack-layer.l2 { border-left-color: #d97706; background: #fffbeb; }
+  .pstack-layer.l1 { border-left-color: #334155; background: #f1f5f9; }
+  .pstack-badge { font-weight: 800; font-size: 13.5px; color: var(--navy); }
+  .pstack-badge small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .pstack-terms { font-size: 12.5px; font-weight: 700; color: var(--navy-2); line-height: 1.45; }
+  .pstack-desc { font-size: 13px; color: var(--text); line-height: 1.45; }
+
+  /* .config diff highlight */
+  .cfg-diff { font-family: var(--mono); font-size: 12px; line-height: 1.5; background: var(--code-bg); color: var(--code-fg); padding: 11px 13px; border-radius: 9px; }
+  .cfg-off { color: #fca5a5; display: block; }
+  .cfg-on  { color: #86efac; display: block; }
+  .cfg-note { color: #94a3b8; display: block; }
+
+  /* Bottom Navigation Bar */
+  .nav-bar {
+    height: 54px;
+    background: #ffffff;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    font-size: 13.5px;
+  }
+  .nav-group { display: flex; align-items: center; gap: 10px; }
+  .nav-btn {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: var(--navy);
+    padding: 6px 14px;
+    border-radius: 7px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .nav-btn:hover:not(:disabled) { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .nav-counter { font-family: var(--mono); font-weight: 700; color: var(--navy); min-width: 72px; text-align: center; }
+  .nav-hint { color: var(--muted); font-size: 12.5px; }
+  .nav-hint kbd { background: #e2e8f0; border-color: #cbd5e1; color: var(--navy); }
+
+  /* Overview Modal */
+  .overview {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.88);
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+  }
+  .overview.open { display: flex; }
+  .overview-panel {
+    background: #ffffff;
+    border-radius: 14px;
+    max-width: 1080px;
+    width: 100%;
+    max-height: 86vh;
+    overflow-y: auto;
+    padding: 22px 26px;
+  }
+  .overview-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .ov-item {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    background: #f8fafc;
+    text-align: left;
+    font-family: var(--sans);
+  }
+  .ov-item:hover, .ov-item.current { border-color: var(--accent); background: var(--accent-soft); }
+  .ov-num { font-family: var(--mono); font-size: 11.5px; color: var(--accent); font-weight: 700; }
+  .ov-title { font-size: 13.5px; font-weight: 700; color: var(--navy); margin-top: 3px; }
+
+  /* Print fallback */
+  @media print {
+    html, body { height: auto; overflow: visible; background: #fff; }
+    .progress-track, .nav-bar, .overview { display: none !important; }
+    .deck { display: block; height: auto; padding: 0; }
+    .slide { display: flex !important; page-break-after: always; max-height: none; height: auto; box-shadow: none; margin-bottom: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+<main class="deck" id="deck">
+
+  <!-- Slide 1: Cover -->
+  <section class="slide cover active" data-title="封面：作業系統期末專題報告">
+    <div class="badge">作業系統期末專題 / 學科競賽簡報（報告第 1 – 3 項）</div>
+    <h1>Ubuntu Linux 核心極限瘦身<br>與 POSIX Shell (<code>mysh</code>) 實作</h1>
+    <p class="subtitle">從 <code>make tinyconfig</code> 正向建構最小可開機單體核心，量化映像檔／模組／磁碟／記憶體變化，並以 C 與 POSIX System Call 完成具備管線、重導向、背景執行與 14 個內建指令的 Shell。</p>
+    <div class="cover-meta">
+      <div class="cover-box">
+        <div class="lbl">學號 / 版本後綴</div>
+        <div class="val">s1134568（6.6.63 / 6.12.121）</div>
+      </div>
+      <div class="cover-box">
+        <div class="lbl">極限瘦身成果（路線 A）</div>
+        <div class="val">1.7 MB 核心 + 0 MB 模組</div>
+      </div>
+      <div class="cover-box">
+        <div class="lbl">Shell 核心實作</div>
+        <div class="val">mysh.c（14 內建 + 管線/背景）</div>
+      </div>
+    </div>
+    <div class="cover-hint">
+      <span>操作方式：<kbd>←</kbd> <kbd>→</kbd> 或 <kbd>Space</kbd> 切換投影片</span>
+      <span><kbd>O</kbd> 開啟目錄總覽</span>
+      <span><kbd>Home</kbd> / <kbd>End</kbd> 首末頁</span>
+    </div>
+  </section>
+
+  <!-- Slide 2: Overview & KPI -->
+  <section class="slide" data-title="專題總覽與實測核心成果">
+    <div class="slide-head">
+      <span class="chap">總覽</span>
+      <h2>對應題目要求與核心成果總覽</h2>
+      <span class="pnum">02 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-4">
+        <div class="kpi">
+          <div class="k-num">1.7 MB</div>
+          <div class="k-lbl">路線 A 壓縮核心 (6.6.63)</div>
+          <div class="k-sub">1,733,632 B，較原廠 10–15 MB 縮減約 83%–88%（6.12 版為 2.1 MB）</div>
+        </div>
+        <div class="kpi teal">
+          <div class="k-num">0 MB</div>
+          <div class="k-lbl">/lib/modules 外部模組</div>
+          <div class="k-sub">關閉 CONFIG_MODULES，必備驅動全內建 (=y)，原版約 300–602 MB</div>
+        </div>
+        <div class="kpi">
+          <div class="k-num">&gt; 99%</div>
+          <div class="k-lbl">核心總磁碟空間縮減</div>
+          <div class="k-sub">免除 initrd.img 與 .ko 模組，總核心空間從數百 MB 降至 1.7 MB</div>
+        </div>
+        <div class="kpi amber">
+          <div class="k-num">14 種</div>
+          <div class="k-lbl">mysh 內建指令 + 歷史</div>
+          <div class="k-sub">完整覆蓋單命令、兩段管線、&lt; / &gt; / &gt;&gt; 重導向、&amp; 背景與 Zombie 回收</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th style="width:28%">題目對應項目</th><th style="width:36%">本組實作重點</th><th>報告呈現章節</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Recompile &amp; Modules</strong><br>版本號加學號、說明移除模組</td>
+            <td>從 <code>make ARCH=x86_64 tinyconfig</code> 正向加法建置 <code>6.6.63-s1134568</code> / <code>6.12.121-s1134568</code>，停用大量多餘子系統與 <code>CONFIG_MODULES</code>。</td>
+            <td>第 1 章（Slide 3 – 9）</td>
+          </tr>
+          <tr>
+            <td><strong>2. Size, Disk &amp; Memory</strong><br>核心大小、硬碟與記憶體分析</td>
+            <td>提供 WSL / QEMU / Ubuntu VM 三環境可重現量測指令；拆解 <code>vmlinuz</code>、<code>size vmlinux</code>、<code>/lib/modules</code>、<code>df -h</code> 與 <code>free -m</code>。</td>
+            <td>第 2 章（Slide 10 – 12）</td>
+          </tr>
+          <tr>
+            <td><strong>3. Shell Functions</strong><br><code>mysh</code> 功能解說與實測</td>
+            <td>純 C 實作 <code>mysh.c</code>（450 行），驗證 <code>fork/execvp/pipe/dup2/waitpid(WNOHANG)</code> 與 14 個自訂內建指令，含靜態 <code>musl</code> 62 KB 版。</td>
+            <td>第 3 章（Slide 13 – 17）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Slide 3: pstack Plain-language OS Layer Stack -->
+  <section class="slide" data-title="OS 分層 Stack 圖解：用人話看懂專有名詞">
+    <div class="slide-head">
+      <span class="chap">第 1 章 · 觀念圖解</span>
+      <h2>OS 分層 Stack 圖解：用白話看懂所有專有名詞</h2>
+      <span class="pnum">03 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="pstack">
+        <div class="pstack-layer l5">
+          <div class="pstack-badge">L5 使用者空間<small>User Space</small></div>
+          <div class="pstack-terms"><code>mysh</code>、<code>ls</code>、<code>sleep</code><br><strong>System Call</strong>（系統呼叫）</div>
+          <div class="pstack-desc">你打指令互動的層級。程式權限低、不能直接讀硬碟，必須透過 <code>fork</code> / <code>open</code> / <code>pipe</code> 等 System Call 敲門請核心代勞。</div>
+        </div>
+        <div class="pstack-layer l4">
+          <div class="pstack-badge">L4 開機管家層<small>Init &amp; Services</small></div>
+          <div class="pstack-terms"><code>systemd</code> / <code>dbus</code> / <code>udev</code><br><code>CGROUPS</code>、<code>DEVTMPFS</code>、<code>UNIX</code></div>
+          <div class="pstack-desc">Ubuntu 開機總管與內部傳話通道：管服務啟動、建 <code>/dev</code> 裝置節點、偵測硬體。<strong>這 4 個對應核心開關不能拔，拔了會卡在開機畫面。</strong></div>
+        </div>
+        <div class="pstack-layer l3">
+          <div class="pstack-badge">L3 核心本體層<small>Kernel Core</small></div>
+          <div class="pstack-terms"><code>vmlinux</code>（未壓縮）<br><code>bzImage</code> = <code>vmlinuz</code>（XZ 壓縮）</div>
+          <div class="pstack-desc">作業系統心臟，負責 CPU 排程、記憶體分配與 <code>ext4</code> 檔案系統。<code>vmlinux</code> 是原始檔，壓縮打包進 <code>/boot/</code> 後改叫 <code>vmlinuz</code>。</div>
+        </div>
+        <div class="pstack-layer l2">
+          <div class="pstack-badge">L2 驅動翻譯官<small>Drivers &amp; Modules</small></div>
+          <div class="pstack-terms"><code>=y</code>（內建）vs <code>=m</code>（<code>.ko</code> 模組）<br><code>/lib/modules</code>、<code>initrd.img</code></div>
+          <div class="pstack-desc"><code>=y</code> 直接寫進核心；<code>=m</code> 變成外掛檔放 <code>/lib/modules</code>（原廠吃 300–602 MB），並靠 <code>initrd.img</code> 在開機前預載。<strong>瘦身就是拔掉沒接的翻譯官！</strong></div>
+        </div>
+        <div class="pstack-layer l1">
+          <div class="pstack-badge">L1 虛擬硬體層<small>Oracle VirtualBox</small></div>
+          <div class="pstack-terms">SATA <code>AHCI</code>、<code>VMSVGA</code>、<code>82540EM</code><br>PS/2 鍵盤 / 滑鼠</div>
+          <div class="pstack-desc">虛擬機實際擁有的硬體清單。只要這層沒有實體 Wi-Fi、藍牙、音效卡或 SCSI 陣列卡，上層 L2 的對應驅動就能全部拔除。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 4: Ch1-1 Strategy -->
+  <section class="slide" data-title="Ch.1-1 核心裁剪策略：白名單 vs 黑名單">
+    <div class="slide-head">
+      <span class="chap">第 1 章 · 移除模組</span>
+      <h2>核心裁剪策略：<code>tinyconfig</code> 白名單加法 vs 原廠往下砍</h2>
+      <span class="pnum">04 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-2">
+        <div class="card">
+          <h3>傳統做法（黑名單往下砍）</h3>
+          <ul>
+            <li>從 <code>/boot/config-$(uname -r)</code> 出發跑 <code>make localmodconfig</code>，只會移除「未載入的 <code>.ko</code> 模組」。</li>
+            <li>Ubuntu 原廠預設編進本體（<code>=y</code>）的肥大子系統仍大量殘留（如 <code>BPF</code>、<code>FTRACE</code>、舊匯流排、多餘網路協定與除錯基建）。</li>
+            <li>成果通常仍落在 <strong>9 – 13 MB</strong>，且常依賴 <code>initrd.img</code>（7 – 24 MB）。</li>
+          </ul>
+        </div>
+        <div class="card accent">
+          <h3>本專題做法（<code>tinyconfig</code> 白名單正向加法）</h3>
+          <ul>
+            <li>以 <code>make ARCH=x86_64 tinyconfig</code> 歸零起點，所有非必要驅動與模組預設為關閉（相當於停用絕大多數原廠模組）。</li>
+            <li>只正向加回真實硬碟、檔案系統、終端機與 Ubuntu <code>systemd</code> 必備項目並直接內建（<code>=y</code>）。</li>
+            <li>關閉 <code>CONFIG_MODULES</code>，<code>/lib/modules</code> 直接歸零為 <strong>0 MB</strong>，本體壓到 <strong>1.7 – 2.1 MB</strong>。</li>
+          </ul>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>建置路線</th><th>核心版本實測</th><th><code>bzImage</code> 大小</th><th>目標用途與設計差異</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>路線 A（主力成品）</strong></td>
+            <td><code>6.6.63-s1134568</code></td>
+            <td><strong>1.7 MB</strong>（1,733,632 B）</td>
+            <td>含 <code>ext4</code> + SATA <code>AHCI</code> + GPT + <code>systemd</code> 支援；不開 <code>INET</code> 相依負擔最小，可直接在 ext4 根目錄開機。</td>
+          </tr>
+          <tr>
+            <td><strong>路線 A（最新 LTS）</strong></td>
+            <td><code>6.12.121-s1134568</code></td>
+            <td><strong>2.1 MB</strong>（2,126,848 B）</td>
+            <td>同上架構（另含 <code>CONFIG_INET</code>）；對應專案 <code>scripts/build-kernel.sh</code> 預設流程。</td>
+          </tr>
+          <tr>
+            <td><strong>路線 B（純 RAM 對照）</strong></td>
+            <td><code>6.6.63-s1134568</code></td>
+            <td><strong>861 KB</strong>（881,664 B）</td>
+            <td>移除硬碟與 <code>ext4</code> 與 <code>systemd</code> 支援，僅保留 ELF/TTY/<code>initrd</code>，作為理論體積下限對照。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Slide 5: Ch1-2 How to uncheck / remove in .config -->
+  <section class="slide" data-title="Ch.1-2 白話實作：怎麼把 .config 的 y / m 取消拔除">
+    <div class="slide-head">
+      <span class="chap">第 1 章 · 拔除實作</span>
+      <h2>實際怎麼「拔除」？看懂 <code>.config</code> 的 <code>=y</code>、<code>=m</code> 與取消操作</h2>
+      <span class="pnum">05 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-3">
+        <div class="card accent">
+          <h3><code>[*]</code> / <code>=y</code>（內建）</h3>
+          <p>直接編進核心本體（<code>bzImage</code>）。開機不需外部檔案就能用，但開太多核心會變肥。</p>
+        </div>
+        <div class="card amber">
+          <h3><code>[M]</code> / <code>=m</code>（模組）</h3>
+          <p>獨立編譯成 <code>.ko</code> 檔丟進 <code>/lib/modules</code>，開機後按需載入（原版佔數百 MB）。</p>
+        </div>
+        <div class="card red">
+          <h3><code>[ ]</code> / <code>is not set</code>（拔除）</h3>
+          <p><strong>完全不編譯！</strong>體積降為 0 bytes，這就是我們做核心瘦身時「取消勾選」的目標狀態。</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>三種實際拔除操作方式（任選或併用）</h3>
+          <ol>
+            <li><strong>圖形選單法（<code>make menuconfig</code>）</strong>：上下鍵選到裝置（例：<code>Sound card support</code>、<code>Enable loadable module support</code>），直接按鍵盤 <strong><code>N</code></strong>，符號就會從 <code>[*]</code> / <code>[M]</code> 變成 <strong><code>[ ]</code></strong>。</li>
+            <li><strong>終端機指令拔除（自動化腳本用）</strong>：
+              <div style="margin-top:4px;"><code>scripts/config --disable CONFIG_SOUND</code></div>
+              <div style="margin-top:3px;"><code>scripts/config --disable CONFIG_MODULES</code></div>
+            </li>
+            <li><strong>本組極限歸零法（最快最乾淨）</strong>：先跑 <code>make tinyconfig</code> 把上千個開關一次全變 <code>[ ]</code>，再用 <code>--enable</code> 把必要項目打回 <code>=y</code>，最後跑 <code>make olddefconfig</code> 補齊相依並 <code>make bzImage</code> 生效。</li>
+          </ol>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <p style="font-size:13px; font-weight:700; color:var(--navy);">實際 <code>.config</code> 拔除前後對照（把 <code>=y</code> / <code>=m</code> 取消掉）</p>
+          <div class="cfg-diff">
+            <span class="cfg-note"># === 修改前（Ubuntu 原廠預設）===</span>
+            <span class="cfg-off">- CONFIG_MODULES=y &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 允許外部 .ko 模組</span>
+            <span class="cfg-off">- CONFIG_DEBUG_INFO=y &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 產生數 GB 除錯符號</span>
+            <span class="cfg-off">- CONFIG_SOUND=m &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 音效卡驅動模組</span>
+            <span class="cfg-off">- CONFIG_BT=m &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 藍牙驅動模組</span>
+            <span class="cfg-note" style="margin-top:6px;"># === 拔除後（取消勾選 / scripts/config --disable）===</span>
+            <span class="cfg-on">+ # CONFIG_MODULES is not set</span>
+            <span class="cfg-on">+ # CONFIG_DEBUG_INFO is not set</span>
+            <span class="cfg-on">+ # CONFIG_SOUND is not set</span>
+            <span class="cfg-on">+ # CONFIG_BT is not set</span>
+          </div>
+          <div class="card teal">
+            <p><strong>改完後驗證：</strong>用 <code>grep CONFIG_MODULES .config</code> 確認印出 <code># CONFIG_MODULES is not set</code>，重編完成後開機才算生效。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 6: Ch1-3 Build Workflow -->
+  <section class="slide" data-title="Ch.1-3 核心重編詳細操作步驟">
+    <div class="slide-head">
+      <span class="chap">第 1 章 · 移除模組</span>
+      <h2>核心重編與模組精簡：完整可重現操作流程</h2>
+      <span class="pnum">06 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="flow">
+        <div class="flow-step">1. 安裝編譯工具鏈<br><small style="color:var(--muted)">gcc / flex / bison / bc / libelf</small></div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">2. 歸零起點<br><small style="color:var(--muted)">make ARCH=x86_64 tinyconfig</small></div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">3. 啟用 6 組白名單<br><small style="color:var(--muted)">scripts/config --enable ...</small></div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">4. 補相依與編譯<br><small style="color:var(--muted)">olddefconfig + bzImage</small></div>
+      </div>
+
+      <div class="col-60-40">
+<pre><code><span class="c-cmt"># Step 1. 安裝編譯依賴（Ubuntu 24.04 / WSL2）</span>
+sudo apt-get update
+sudo apt-get install -y build-essential flex bison bc \
+  libelf-dev libssl-dev cpio xz-utils curl qemu-system-x86
+
+<span class="c-cmt"># Step 2. 取得原始碼並以 tinyconfig 歸零</span>
+curl -fsSL https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.121.tar.xz -o linux.tar.xz
+tar -xf linux.tar.xz && cd linux-6.12.121
+make ARCH=x86_64 tinyconfig
+
+<span class="c-cmt"># Step 3. 套用 6 組最小設定（節錄關鍵項目）</span>
+scripts/config --enable CONFIG_64BIT --enable CONFIG_CC_OPTIMIZE_FOR_SIZE --enable CONFIG_KERNEL_XZ
+scripts/config --enable CONFIG_BINFMT_ELF --enable CONFIG_BINFMT_SCRIPT --enable CONFIG_BLK_DEV_INITRD
+scripts/config --enable CONFIG_PCI --enable CONFIG_ACPI --enable CONFIG_SATA_AHCI --enable CONFIG_EXT4_FS
+scripts/config --set-str CONFIG_LOCALVERSION "-s1134568"
+
+<span class="c-cmt"># Step 4. 補齊相依、編譯並驗證版本</span>
+make olddefconfig
+make -j"$(nproc)" bzImage
+<span class="c-cmt"># 開機後執行 uname -a 確認顯示 6.6.63-s1134568 / 6.12.121-s1134568</span></code></pre>
+
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="card accent">
+            <h3>關鍵瘦身編譯旗標</h3>
+            <ul>
+              <li><code>CONFIG_CC_OPTIMIZE_FOR_SIZE=y</code>：以 GCC <code>-Os</code> 體積優先取代 <code>-O2</code>。</li>
+              <li><code>CONFIG_KERNEL_XZ=y</code>：採用壓縮率最高的 XZ 演算法壓縮 <code>vmlinux</code>。</li>
+              <li><code>CONFIG_DEBUG_INFO</code> 維持關閉：避免數 GB 除錯符號與 BTF OOM 問題。</li>
+            </ul>
+          </div>
+          <div class="card teal">
+            <h3>一鍵自動化腳本</h3>
+            <p>專案已將完整流程封裝於 <code>scripts/build-kernel.sh</code>，支援以環境變數切換版本：</p>
+            <p style="margin-top:6px;"><code>VER=6.6.63 STUDENT_ID=s1134568 ./scripts/build-kernel.sh</code></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 7: Ch1-4 Uninstalled Modules -->
+  <section class="slide" data-title="Ch.1-4 已移除與停用的模組／子系統清單">
+    <div class="slide-head">
+      <span class="chap">第 1 章 · 移除模組</span>
+      <h2>Ubuntu Linux 已移除／停用的模組與子系統總表</h2>
+      <span class="pnum">07 / 17</span>
+    </div>
+    <div class="slide-body">
+      <table>
+        <thead>
+          <tr><th style="width:20%">停用類別</th><th style="width:36%">對應 Kernel 設定（未啟用 / 停用）</th><th>原來用途與移除原因</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>可載入模組機制</strong></td>
+            <td><code># CONFIG_MODULES is not set</code></td>
+            <td>停用動態 <code>.ko</code> 模組載入，將必要驅動全部直接編進本體（<code>=y</code>），使 <code>/lib/modules</code> 降為 <strong>0 MB</strong>。</td>
+          </tr>
+          <tr>
+            <td><strong>除錯、追蹤與 eBPF</strong></td>
+            <td><code>DEBUG_INFO</code>、<code>BPF_SYSCALL</code>、<code>FTRACE</code>、<code>KPROBES</code>、<code>PERF_EVENTS</code></td>
+            <td>核心效能分析、動態探針與 eBPF 虛擬機，對一般 VM 開機與 <code>mysh</code> 非必要，但體積佔比極大。</td>
+          </tr>
+          <tr>
+            <td><strong>音效、多媒體、無線與藍牙</strong></td>
+            <td><code>SOUND</code>、<code>SND</code>、<code>MEDIA_SUPPORT</code>、<code>WIRELESS</code>、<code>CFG80211</code>、<code>MAC80211</code>、<code>BT</code></td>
+            <td>音效卡、視訊鏡頭、Wi-Fi 協定堆疊與藍牙驅動；無頭／VM 環境完全用不到（VirtualBox 僅走虛擬有線網卡或純文字）。</td>
+          </tr>
+          <tr>
+            <td><strong>多餘檔案系統</strong></td>
+            <td><code>BTRFS_FS</code>、<code>XFS_FS</code>、<code>F2FS_FS</code>、<code>NTFS3_FS</code>、<code>NFS_FS</code>、<code>CIFS</code>、<code>FUSE_FS</code></td>
+            <td>僅保留根目錄所需的 <code>ext4</code>（+ <code>proc</code>/<code>sysfs</code>/<code>tmpfs</code>/<code>devtmpfs</code>），移除其他磁碟與網路檔案系統。</td>
+          </tr>
+          <tr>
+            <td><strong>防火牆與額外虛擬化</strong></td>
+            <td><code>NETFILTER</code>、<code>KVM</code>、<code>XEN</code>、<code>HYPERV</code>、<code>IA32_EMULATION</code></td>
+            <td>移除 iptables/nftables 防火牆、巢狀虛擬化客體驅動與 32 位元舊執行檔相容層。</td>
+          </tr>
+          <tr>
+            <td><strong>桌面圖形子系統</strong></td>
+            <td><code># CONFIG_DRM is not set</code>（6.6.63 極限版）</td>
+            <td>移除龐大 GPU 顯示卡驅動子系統（保留 <code>VGA_CONSOLE</code> 與 <code>FB_SIMPLE</code>）。<em>若需在 VirtualBox 跑 X11 GUI，可增量加開 <code>DRM_VMWGFX</code>。</em></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="card amber">
+        <p><strong>報告論述重點：</strong>對比 Ubuntu 原廠核心預設載入與內建的數千種全球通用驅動（<code>/lib/modules</code> 約 300–602 MB），本專題透過 <code>tinyconfig</code> 確保上述 6 大類非必要模組與子系統全數不編入，僅保留本實驗平台實際使用的硬體與系統呼叫基建。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 8: Ch1-5 Kept Essentials -->
+  <section class="slide" data-title="Ch.1-5 保留的必備驅動與 systemd 4 地雷">
+    <div class="slide-head">
+      <span class="chap">第 1 章 · 移除模組</span>
+      <h2>保留並內建 (<code>=y</code>) 的驅動與 Ubuntu <code>systemd</code> 必留項目</h2>
+      <span class="pnum">08 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-2">
+        <div class="card">
+          <h3>硬體、磁碟與終端機必留（全數 <code>=y</code>）</h3>
+          <ul>
+            <li><strong>執行檔格式</strong>：<code>CONFIG_BINFMT_ELF=y</code>、<code>CONFIG_BINFMT_SCRIPT=y</code>（執行 C 編譯檔與 <code>#!/bin/sh</code> 腳本）。</li>
+            <li><strong>磁碟控制器與檔案系統</strong>：<code>CONFIG_PCI=y</code>、<code>CONFIG_ACPI=y</code>、<code>CONFIG_BLOCK=y</code>、<code>CONFIG_SCSI=y</code>、<code>CONFIG_BLK_DEV_SD=y</code>、<code>CONFIG_ATA=y</code>、<code>CONFIG_SATA_AHCI=y</code>、<code>CONFIG_EXT4_FS=y</code>。</li>
+            <li><strong>分區表支援</strong>：<code>CONFIG_MSDOS_PARTITION=y</code>、<code>CONFIG_EFI_PARTITION=y</code>（MBR / GPT 硬碟必備）。</li>
+            <li><strong>純文字終端與鍵鼠</strong>：<code>TTY</code>、<code>VT</code>、<code>VT_CONSOLE</code>、<code>UNIX98_PTYS</code>、<code>VGA_CONSOLE</code>、<code>FB_SIMPLE</code>、<code>SERIAL_8250(_CONSOLE)</code>、<code>KEYBOARD_ATKBD</code>、<code>MOUSE_PS2</code>。</li>
+          </ul>
+        </div>
+        <div class="card red">
+          <h3>Ubuntu <code>systemd</code> 不可砍的 4 大地雷</h3>
+          <ul>
+            <li><strong>1. <code>CONFIG_CGROUPS=y</code></strong>：<code>systemd</code> 管理服務與行程群組資源的核心基石。</li>
+            <li><strong>2. <code>CONFIG_DEVTMPFS=y</code> + <code>_MOUNT=y</code></strong>：開機早期自動掛載 <code>/dev</code> 裝置節點。</li>
+            <li><strong>3. <code>CONFIG_INOTIFY_USER=y</code></strong>：檔案系統事件監聽，<code>systemd</code> 與 <code>udev</code> 依賴它運作。</li>
+            <li><strong>4. <code>CONFIG_UNIX=y</code></strong>（掛在 <code>CONFIG_NET</code> 下）：本機程序間通訊（D-Bus / journald），非外網 TCP/IP 但絕不可拔。</li>
+            <li><strong>搭配非同步 I/O</strong>：<code>PROC_FS</code>、<code>SYSFS</code>、<code>TMPFS</code>、<code>SHMEM</code>、<code>EPOLL</code>、<code>SIGNALFD</code>、<code>TIMERFD</code>、<code>EVENTFD</code>。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card teal">
+        <h3>延伸實測設定：若在 VirtualBox 啟動完整 X11 GUI 桌面（<code>bzImage-routeA-gui</code>）</h3>
+        <p>在 <code>linux-6.6.63</code> 既有設定上只需增量開啟 4 個圖形輸入項目（可選配 <code>E1000</code> 虛擬有線網卡），約 1 分鐘即可編完：<br>
+        <code>scripts/config --enable CONFIG_DRM --enable CONFIG_DRM_FBDEV_EMULATION --enable CONFIG_DRM_VMWGFX --enable CONFIG_INPUT_EVDEV</code></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 9: Ch1-6 Verify in Oracle VirtualBox -->
+  <section class="slide" data-title="Ch.1-6 如何驗證可以在 Oracle VirtualBox 開啟">
+    <div class="slide-head">
+      <span class="chap">第 1 章 · 實機驗證</span>
+      <h2>如何驗證這顆瘦身核心可以在 Oracle VirtualBox 開啟？</h2>
+      <span class="pnum">09 / 17</span>
+    </div>
+    <div class="slide-body">
+      <table>
+        <thead>
+          <tr><th style="width:24%">Oracle VirtualBox 虛擬硬體</th><th style="width:44%">對應必須內建 (<code>=y</code>) 的核心設定</th><th>驗證結果說明</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>SATA 控制器 (<code>IntelAhci</code>)</strong><br>+ Ubuntu <code>ext4</code> 硬碟</td>
+            <td><code>CONFIG_PCI=y</code>、<code>CONFIG_SATA_AHCI=y</code>、<code>CONFIG_BLK_DEV_SD=y</code>、<code>CONFIG_EXT4_FS=y</code>、<code>CONFIG_EFI_PARTITION=y</code></td>
+            <td>不靠 <code>initrd.img</code> 即可直接讀取虛擬硬碟並掛載 <code>/</code> 根目錄。</td>
+          </tr>
+          <tr>
+            <td><strong>顯示卡 (<code>VMSVGA</code>)</strong><br>+ PS/2 鍵鼠</td>
+            <td>純文字開機：<code>VGA_CONSOLE=y</code>（GRUB 加 <code>systemd.unit=multi-user.target</code>）<br>X11 GUI 桌面：增量加開 <code>DRM</code> + <code>DRM_VMWGFX</code> + <code>INPUT_EVDEV</code></td>
+            <td>可分別驗證「極限 1.7 MB 文字模式」與「完整 X11 桌面模式」。</td>
+          </tr>
+          <tr>
+            <td><strong>有線網卡 (<code>82540EM</code>)</strong>（選配）</td>
+            <td><code>CONFIG_INET=y</code> + <code>CONFIG_NETDEVICES=y</code> + <code>CONFIG_E1000=y</code></td>
+            <td>若需在 VM 內跑 SSH / apt，再開啟此項即可。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="col-60-40">
+<pre><code><span class="c-cmt"># 1. 複製自編核心到 Ubuntu VM 的 /boot/</span>
+sudo cp bzImage-routeA /boot/vmlinuz-6.6.63-s1134568
+
+<span class="c-cmt"># 2. 在 /etc/grub.d/40_custom 加入開機選單（注意：無 initrd 不可寫 root=UUID=）</span>
+menuentry 'Tiny Kernel (6.6.63-s1134568, no initrd)' {
+    insmod gzio; insmod part_gpt; insmod ext2
+    search --no-floppy --set=root --file /boot/vmlinuz-6.6.63-s1134568
+    linux /boot/vmlinuz-6.6.63-s1134568 root=/dev/sda2 ro systemd.unit=multi-user.target
+}
+
+<span class="c-cmt"># 3. 更新 GRUB 並重開機選進自編核心，最後跑 4 行驗收</span>
+sudo update-grub && sudo reboot
+uname -a &amp;&amp; ls -lh /boot/vmlinuz-* &amp;&amp; du -sh /lib/modules/*</code></pre>
+
+        <div class="card amber">
+          <h3>VirtualBox 測試保命與防呆重點</h3>
+          <ul>
+            <li><strong>零風險安全網</strong>：原版 Ubuntu 核心仍留在 GRUB 選單裡，萬一自編核心拔錯導致開機失敗，重開機選回原版就能秒救。</li>
+            <li><strong>免 <code>initrd</code> 防呆</strong>：<code>root=UUID=...</code> 需要 initramfs 腳本解析，直接開機務必改成實際分割區 <strong><code>root=/dev/sda2</code></strong>（可用 <code>lsblk</code> 查詢）。</li>
+            <li><strong>快照先行</strong>：測試前先在 VirtualBox 按一次「拍下快照」，隨時一鍵還原。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 7: Ch2-1 Measurement Commands -->
+  <section class="slide" data-title="Ch.2-1 數據量測 SOP 與驗證指令">
+    <div class="slide-head">
+      <span class="chap">第 2 章 · 數據分析</span>
+      <h2>量測 SOP：如何驗證核心大小、模組、磁碟與記憶體</h2>
+      <span class="pnum">10 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-2">
+        <div>
+          <p style="font-size:13.5px; font-weight:700; margin-bottom:6px; color:var(--navy);">1. 在完整 Ubuntu VM（或與報告同口徑對比）</p>
+<pre><code><span class="c-cmt"># 0. 驗證核心版本與學號後綴</span>
+uname -a
+
+<span class="c-cmt"># 1. 核心壓縮檔 vmlinuz 與 initrd 大小</span>
+ls -lh /boot/vmlinuz-* /boot/initrd.img-*
+
+<span class="c-cmt"># 2. 外部模組大小與已載入模組數</span>
+du -sh /lib/modules/*
+lsmod | wc -l
+
+<span class="c-cmt"># 3. 磁碟與記憶體 / Swap 使用量</span>
+df -h /boot /
+free -m
+dmesg | grep -i Memory
+grep -E 'Slab|KernelStack|PageTables' /proc/meminfo</code></pre>
+        </div>
+
+        <div>
+          <p style="font-size:13.5px; font-weight:700; margin-bottom:6px; color:var(--navy);">2. 在 WSL 編譯端 &amp; QEMU 實測環境</p>
+<pre><code><span class="c-cmt"># [WSL 端] 壓縮映像檔 (bzImage = vmlinuz) 與未壓縮區段</span>
+cd /mnt/c/Users/Richuannnn/shell-lab
+ls -lh bzImage-routeA bzImage-6.12-routeA
+stat -c '%n: %s bytes' bzImage-routeA bzImage-6.12-routeA
+size ~/kernel-build/linux-6.6.63/vmlinux
+
+<span class="c-cmt"># [QEMU mysh 端] (注意 mysh 不展開 * 萬用字元)</span>
+uname -a
+ls /lib/modules        <span class="c-cmt"># 確認無此目錄 (0 B)</span>
+free -m
+df -h
+du -sh /bin /sbin /
+ls -lh /bin/mysh /bin/busybox</code></pre>
+        </div>
+      </div>
+
+      <div class="card accent">
+        <p><strong>觀念釐清（<code>bzImage</code> vs <code>vmlinuz</code> vs <code>vmlinux</code>）：</strong><code>vmlinux</code> 是未壓縮的原始 ELF 核心（用 <code>size vmlinux</code> 查 text/data/bss）；編譯時壓縮成 <code>arch/x86/boot/bzImage</code>，安裝進 Ubuntu <code>/boot/</code> 後即命名為 <code>vmlinuz-&lt;版本&gt;</code>，兩者是同一個核心映像檔。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 8: Ch2-2 Size Comparison -->
+  <section class="slide" data-title="Ch.2-2 核心與模組大小實測對照">
+    <div class="slide-head">
+      <span class="chap">第 2 章 · 數據分析</span>
+      <h2>核心映像檔、<code>initrd</code> 與 <code>/lib/modules</code> 實測對照</h2>
+      <span class="pnum">11 / 17</span>
+    </div>
+    <div class="slide-body">
+      <table>
+        <thead>
+          <tr><th>對照項目</th><th>壓縮核心 (<code>vmlinuz</code>/<code>bzImage</code>)</th><th><code>initrd.img</code></th><th><code>/lib/modules</code></th><th>核心三件套合計</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Ubuntu 原廠預設</strong><br><small style="color:var(--muted)">對照基準（6.8.0-149 / 一般 LTS）</small></td>
+            <td>10 – 15 MB</td>
+            <td>71 MB</td>
+            <td>300 – 602 MB<br><small style="color:var(--muted)">(本機 WSL2 為 160 MB)</small></td>
+            <td><strong>~381 – 688 MB</strong></td>
+          </tr>
+          <tr>
+            <td><strong>傳統往下砍參考</strong><br><small style="color:var(--muted)">localmodconfig + 停用模組</small></td>
+            <td>9.1 MB</td>
+            <td>7.5 MB</td>
+            <td>4.0 KB（空目錄）</td>
+            <td><strong>16.6 MB</strong></td>
+          </tr>
+          <tr>
+            <td><strong>本組路線 A（6.12 LTS）</strong><br><small style="color:var(--muted)">6.12.121-s1134568（含 INET）</small></td>
+            <td><strong>2.1 MB</strong>（2,126,848 B）</td>
+            <td>0 MB（免 initrd）</td>
+            <td>0 MB（無外部模組）</td>
+            <td><strong>2.1 MB</strong></td>
+          </tr>
+          <tr>
+            <td><strong>本組路線 A（6.6 LTS 主力）</strong><br><small style="color:var(--muted)">6.6.63-s1134568</small></td>
+            <td><strong>1.7 MB</strong>（1,733,632 B）</td>
+            <td>0 MB（免 initrd）</td>
+            <td>0 MB（無外部模組）</td>
+            <td><strong>1.7 MB</strong></td>
+          </tr>
+          <tr>
+            <td><strong>本組路線 B（純 RAM 極限）</strong><br><small style="color:var(--muted)">6.6.63-s1134568（無磁碟/ext4）</small></td>
+            <td><strong>861 KB</strong>（881,664 B）</td>
+            <td>31 KB（musl mysh）</td>
+            <td>0 MB</td>
+            <td><strong>~0.89 MB</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="card">
+        <h3>核心壓縮映像檔體積視覺對比（<code>vmlinuz</code> / <code>bzImage</code>）</h3>
+        <div class="bars" style="margin-top:8px;">
+          <div class="bar-row">
+            <span>Ubuntu 原廠 (15 MB)</span>
+            <div class="bar-track"><div class="bar-fill" style="width:100%; background:#64748b;">15.0 MB</div></div>
+            <span>基準 100%</span>
+          </div>
+          <div class="bar-row">
+            <span>往下砍法 (9.1 MB)</span>
+            <div class="bar-track"><div class="bar-fill" style="width:60.7%; background:#d97706;">9.1 MB</div></div>
+            <span>-39.3%</span>
+          </div>
+          <div class="bar-row">
+            <span><strong>路線 A 6.12 (2.1 MB)</strong></span>
+            <div class="bar-track"><div class="bar-fill" style="width:14%; background:#2563eb;">2.1 MB</div></div>
+            <span><strong>-86.0%</strong></span>
+          </div>
+          <div class="bar-row">
+            <span><strong>路線 A 6.6 (1.7 MB)</strong></span>
+            <div class="bar-track"><div class="bar-fill" style="width:11.3%; background:#0d9488;">1.7 MB</div></div>
+            <span><strong>-88.7%</strong></span>
+          </div>
+          <div class="bar-row">
+            <span><strong>路線 B 純RAM (0.86 MB)</strong></span>
+            <div class="bar-track"><div class="bar-fill" style="width:5.7%; background:#0f172a;"></div></div>
+            <span><strong>-94.3%</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 9: Ch2-3 vmlinux, Disk & Memory -->
+  <section class="slide" data-title="Ch.2-3 vmlinux 區段、硬碟與記憶體分析">
+    <div class="slide-head">
+      <span class="chap">第 2 章 · 數據分析</span>
+      <h2>未壓縮核心區段（<code>size vmlinux</code>）、硬碟與記憶體判讀</h2>
+      <span class="pnum">12 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-2">
+        <div class="card">
+          <h3><code>size vmlinux</code> 未壓縮區段實測（B）</h3>
+          <table style="margin-top:6px;">
+            <thead><tr><th>版本</th><th>text</th><th>data</th><th>bss</th><th>未壓縮合計</th><th>XZ 壓縮後</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><strong>6.6.63</strong><br>(路線 A)</td>
+                <td>6,504,076</td>
+                <td>2,043,168</td>
+                <td>643,072</td>
+                <td><strong>9,190,316</strong><br>(~8.76 MB)</td>
+                <td><strong>1.7 MB</strong><br>(縮 ~80%)</td>
+              </tr>
+              <tr>
+                <td><strong>6.12.121</strong><br>(路線 A)</td>
+                <td>6,533,516</td>
+                <td>2,239,552</td>
+                <td>557,056</td>
+                <td><strong>9,330,124</strong><br>(~8.90 MB)</td>
+                <td><strong>2.1 MB</strong><br>(縮 ~76%)</td>
+              </tr>
+              <tr>
+                <td><strong>6.6.63</strong><br>(路線 B)</td>
+                <td>4,341,700</td>
+                <td>1,441,680</td>
+                <td>901,120</td>
+                <td><strong>6,684,500</strong><br>(~6.37 MB)</td>
+                <td><strong>861 KB</strong><br>(縮 ~86%)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>硬碟（<code>df -h</code>）與記憶體（<code>free -m</code>）公平判讀</h3>
+          <ul>
+            <li><strong>區分「核心占用」與「整機占用」</strong>：編譯核心時下載原始碼與目的檔（<code>~/kernel-build</code>）會額外佔去數 GB 磁碟，因此 <code>df -h /</code> 應扣除編譯暫存目錄，或單獨比較 <code>/boot</code> 與 <code>/lib/modules</code>。</li>
+            <li><strong>記憶體公平基準</strong>：<code>free -m</code> 的 <code>used</code> 會受系統快取與桌面服務影響。真正反映核心本身記憶體占用的指標是開機後執行 <code>dmesg | grep -i Memory</code>（kernel code/rodata/rwdata/bss）及 <code>Slab</code> / <code>KernelStack</code>。</li>
+            <li><strong>測試碟對照（QEMU <code>disk.ext4</code>）</strong>：16 MB ext4 映像內含靜態 <code>mysh</code> 與 BusyBox 工具。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card amber">
+        <h3>VirtualBox Ubuntu VM 同機對照紀錄表（現場驗證填表用）</h3>
+        <table style="margin-top:6px;">
+          <thead><tr><th>測試環境</th><th><code>uname -r</code></th><th><code>vmlinuz</code> + <code>initrd</code></th><th><code>/lib/modules</code></th><th><code>df -h /</code> 已用</th><th><code>free -m</code> used / avail</th></tr></thead>
+          <tbody>
+            <tr><td>Ubuntu 原廠基準</td><td><code>6.x.0-generic</code></td><td>10–15 MB + ~71 MB</td><td>300–602 MB</td><td><em>[實測填入]</em></td><td><em>[實測填入]</em></td></tr>
+            <tr><td>本組自編核心</td><td><code>6.x.x-s1134568</code></td><td><strong>~1.7–2.1 MB + 0 MB</strong></td><td><strong>0 MB</strong></td><td><em>[實測填入]</em></td><td><em>[實測填入]</em></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 10: Ch3-1 mysh Architecture -->
+  <section class="slide" data-title="Ch.3-1 mysh 整體架構、主迴圈與編譯瘦身">
+    <div class="slide-head">
+      <span class="chap">第 3 章 · Shell 實作</span>
+      <h2><code>mysh</code> 整體架構、主迴圈與極限編譯瘦身</h2>
+      <span class="pnum">13 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="col-40-60">
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="card">
+            <h3>對應題目 Figure 1 運作流程</h3>
+            <ol>
+              <li><code>reap_zombies()</code>：每輪迴圈前回收已結束背景子行程。</li>
+              <li>動態提示字元：組出 <code>user@host:cwd$</code>（環境預設 <code>s1134568@ubuntu:/$</code>）。</li>
+              <li><code>fgets()</code> 讀取整行、處理 <code>!!</code> / <code>r</code> / <code>!N</code> 歷史展開與 <code>remember()</code>。</li>
+              <li><code>tokenize()</code> 切出 token、檢查行尾 <code>&amp;</code> 與管線 <code>|</code>。</li>
+              <li>派送至 <code>run_single()</code> 或 <code>run_pipe()</code>。</li>
+            </ol>
+          </div>
+          <div class="card teal">
+            <h3>編譯大小比較（<code>mysh.c</code> 450 行）</h3>
+            <ul>
+              <li>標準動態（<code>gcc -Wall</code>）：<code>30,712 B</code>（~30 KB）</li>
+              <li>極限動態（<code>gcc -Os -s</code> + <code>strip</code>）：<strong>14 – 15 KB</strong></li>
+              <li><code>glibc</code> 靜態：<code>883 KB</code> → <strong><code>musl-gcc -Os -static -s</code>：62 KB</strong>（壓縮進 <code>initramfs</code> 僅 <strong>31 KB</strong>，縮減 93%）</li>
+            </ul>
+          </div>
+        </div>
+
+<pre><code><span class="c-cmt">/* mysh.c 主迴圈節錄（保護 shell 不受 Ctrl-C 中斷 + 防殭屍行程）*/</span>
+<span class="c-kw">int</span> main(<span class="c-kw">void</span>) {
+    <span class="c-kw">char</span> line[4096], *tok[MAXTOK];
+    signal(SIGINT, SIG_IGN);          <span class="c-cmt">/* 父行程忽略 Ctrl-C，子行程才還原 SIG_DFL */</span>
+
+    <span class="c-kw">while</span> (1) {
+        reap_zombies();               <span class="c-cmt">/* while (waitpid(-1, NULL, WNOHANG) &gt; 0) */</span>
+        <span class="c-cmt">/* 印出 user@host:cwd$ 提示字元並 fflush(stdout) */</span>
+        <span class="c-kw">if</span> (!fgets(line, <span class="c-kw">sizeof</span> line, stdin)) <span class="c-kw">break</span>;
+        line[strcspn(line, <span class="c-str">"\r\n"</span>)] = 0;
+        <span class="c-cmt">/* 處理 !! / r / !N 歷史重複與記憶 */</span>
+        ...
+        <span class="c-kw">if</span> (pipe_idx &lt; 0) run_single(tok, n, background);
+        <span class="c-kw">else</span>              run_pipe(tok, n, pipe_idx, background);
+    }
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 11: Ch3-2 Single Command & Redirection -->
+  <section class="slide" data-title="Ch.3-2 單一命令與重導向實作原理">
+    <div class="slide-head">
+      <span class="chap">第 3 章 · Shell 實作</span>
+      <h2>功能詳解 [1][3]：單一命令與輸入／輸出重導向</h2>
+      <span class="pnum">14 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-2">
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="card">
+            <h3>[1] 單一外部指令（<code>sleep 1</code>）</h3>
+            <ul>
+              <li><code>fork()</code>（Kernel <code>sys_clone</code>）：建立子行程並以 Copy-on-Write 共享記憶體分頁。</li>
+              <li>子行程先呼叫 <code>signal(SIGINT, SIG_DFL)</code> 恢復 Ctrl-C 中斷能力，再以 <code>execvp()</code>（<code>sys_execve</code> + <code>binfmt_elf</code>）載入目標程式。</li>
+              <li>父行程執行 <code>waitpid(pid, NULL, 0)</code> 阻塞等待結束。</li>
+            </ul>
+          </div>
+          <div class="card accent">
+            <h3>[3] 輸入／輸出重導向（<code>&lt;</code>、<code>&gt;</code>、<code>&gt;&gt;</code>）</h3>
+            <ul>
+              <li><code>parse_redirects()</code> 先抽離重導向符號與檔名，清乾淨 <code>argv</code>。</li>
+              <li><code>apply_redirects()</code> 於 <code>fork()</code> 後、<code>execvp()</code> 前以 <code>open()</code> 開檔（支援覆寫 <code>O_TRUNC</code> 與附加 <code>O_APPEND</code>）。</li>
+              <li>透過 <code>dup2(fd, 0)</code> / <code>dup2(fd, 1)</code> 改寫 Kernel 行程 <code>files_struct-&gt;fdtable</code> 指標並 <code>close(fd)</code>。</li>
+            </ul>
+          </div>
+        </div>
+
+<pre><code><span class="c-cmt">/* mysh.c 重導向核心實作：僅在子行程生效，不影響父行程標準輸入輸出 */</span>
+<span class="c-kw">static void</span> apply_redirects(<span class="c-kw">const char</span> *in_file, <span class="c-kw">const char</span> *out_file, <span class="c-kw">int</span> append)
+{
+    <span class="c-kw">if</span> (in_file) {
+        <span class="c-kw">int</span> fd = open(in_file, O_RDONLY);
+        <span class="c-kw">if</span> (fd &lt; 0) { perror(<span class="c-str">"open(in)"</span>); _exit(1); }
+        dup2(fd, 0);
+        close(fd);
+    }
+    <span class="c-kw">if</span> (out_file) {
+        <span class="c-kw">int</span> flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
+        <span class="c-kw">int</span> fd = open(out_file, flags, 0644);
+        <span class="c-kw">if</span> (fd &lt; 0) { perror(<span class="c-str">"open(out)"</span>); _exit(1); }
+        dup2(fd, 1);
+        close(fd);
+    }
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 12: Ch3-3 Pipeline & Background -->
+  <section class="slide" data-title="Ch.3-3 兩行程管線與背景執行實作">
+    <div class="slide-head">
+      <span class="chap">第 3 章 · Shell 實作</span>
+      <h2>功能詳解 [2][4]：兩段管線（Figure 2）與背景執行</h2>
+      <span class="pnum">15 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-2">
+<pre><code><span class="c-cmt">/* 兩段管線關鍵邏輯 (支援兩側再疊加重導向) */</span>
+<span class="c-kw">int</span> fd[2]; pipe(fd);
+pid_t p1 = fork();
+<span class="c-kw">if</span> (p1 == 0) {
+    signal(SIGINT, SIG_DFL);
+    dup2(fd[1], 1); close(fd[0]); close(fd[1]);
+    apply_redirects(li, lo, lapp);
+    execvp(lav[0], lav); _exit(127);
+}
+pid_t p2 = fork();
+<span class="c-kw">if</span> (p2 == 0) {
+    signal(SIGINT, SIG_DFL);
+    dup2(fd[0], 0); close(fd[1]); close(fd[0]);
+    apply_redirects(ri, ro, rapp);
+    execvp(rav[0], rav); _exit(127);
+}
+<span class="c-cmt">/* 關鍵：父行程必須關閉兩端，右側才收得到 EOF */</span>
+close(fd[0]); close(fd[1]);</code></pre>
+
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="card">
+            <h3>[2] 兩行程管線機制（<code>ls -al | head -n 1</code>）</h3>
+            <ul>
+              <li><code>pipe(fd)</code> 在 Kernel <code>pipefs</code> 建立環形緩衝區（<code>fd[0]</code> 讀、<code>fd[1]</code> 寫）。</li>
+              <li><strong>EOF 引用計數關鍵</strong>：若父行程忘記 <code>close(fd[1])</code>，寫端計數不歸零，右側 <code>head</code> 會永遠阻塞卡死。</li>
+              <li>且本實作支援「管線 + 重導向」疊加（例：<code>cat &lt; /tmp/o | tail -n 5</code>）。</li>
+            </ul>
+          </div>
+          <div class="card accent">
+            <h3>[4] 背景執行與殭屍行程回收（<code>sleep 1 &amp;</code>）</h3>
+            <ul>
+              <li>偵測行尾 <code>&amp;</code> 後，父行程不阻塞等待，呼叫 <code>track_bg(pid)</code> 記錄於 <code>bg_pids[]</code> 並印出 <code>[背景] PID ...</code>。</li>
+              <li>每輪提示字元前以非阻塞 <code>waitpid(-1, NULL, WNOHANG)</code> 收割 <code>EXIT_ZOMBIE</code> 子行程並自陣列移除，搭配內建 <code>jobs</code> 即時檢視。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 13: Ch3-4 Built-in Commands -->
+  <section class="slide" data-title="Ch.3-4 自訂實用內建指令與歷史功能">
+    <div class="slide-head">
+      <span class="chap">第 3 章 · Shell 實作</span>
+      <h2>自訂實用內建指令（14 個內建）與歷史重複機制</h2>
+      <span class="pnum">16 / 17</span>
+    </div>
+    <div class="slide-body">
+      <table>
+        <thead>
+          <tr><th style="width:16%">指令</th><th style="width:26%">底層系統呼叫 / API</th><th>功能與設計亮點</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>cd</code> / <code>pwd</code></td><td><code>chdir()</code> / <code>getcwd()</code></td><td>在父行程直接切換與查詢工作目錄（不可放子行程執行）。</td></tr>
+          <tr><td><code>es &lt;關鍵字&gt; [路徑]</code></td><td><code>opendir()</code> / <code>readdir()</code> / <code>lstat()</code></td><td><strong>純 C 遞迴搜檔（Everything Search）</strong>，自動略過 <code>/proc</code> 與 <code>/sys</code>。</td></tr>
+          <tr><td><code>which &lt;指令&gt;</code></td><td><code>getenv("PATH")</code> / <code>access(X_OK)</code></td><td>沿 <code>PATH</code> 逐目錄查找實際可執行檔路徑。</td></tr>
+          <tr><td><code>export</code> / <code>unset</code></td><td><code>environ</code> / <code>setenv()</code> / <code>unsetenv()</code></td><td>檢視、設定或移除環境變數，即時影響後續子行程。</td></tr>
+          <tr><td><code>jobs</code> / <code>exit</code></td><td><code>bg_pids[]</code> / <code>exit(0)</code></td><td>列出尚未結束的背景工作 PID；正常釋放歷史記憶體並離開。</td></tr>
+          <tr><td><code>mypid</code> / <code>mytime</code></td><td><code>getpid()</code> / <code>time()</code> + <code>ctime()</code></td><td>顯示目前 <code>mysh</code> 本身行程 PID 與系統目前時間。</td></tr>
+          <tr><td><code>calc &lt;a&gt; &lt;op&gt; &lt;b&gt;</code></td><td>純運算子分派 + 除零檢查</td><td>內建整數四則運算（<code>+</code>、<code>-</code>、<code>*</code>、<code>/</code>），含除以零保護。</td></tr>
+          <tr><td><code>clear</code> / <code>myhelp</code></td><td>ANSI Escape / 說明列印</td><td>清除終端機畫面（<code>\033[H\033[2J</code>）；顯示內建與重複指令清單。</td></tr>
+          <tr><td><code>hist</code> / <code>!!</code> / <code>r</code> / <code>!N</code></td><td>環形歷史陣列（<code>HISTLEN 10</code>）</td><td>記錄最近 10 條指令，支援立即重跑上一條（<code>!!</code>/<code>r</code>）或指定編號（<code>!1</code>–<code>!10</code>）。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Slide 14: Ch3-5 Demo & Checklist -->
+  <section class="slide" data-title="Ch.3-5 實測步驟與 Demo 檢核表">
+    <div class="slide-head">
+      <span class="chap">第 3 章 · 實測驗證</span>
+      <h2><code>mysh</code> 操作與現場 Demo 檢核清單</h2>
+      <span class="pnum">17 / 17</span>
+    </div>
+    <div class="slide-body">
+      <div class="grid-2">
+        <div>
+          <p style="font-size:13.5px; font-weight:700; margin-bottom:6px; color:var(--navy);">啟動方式 A：QEMU 極限核心環境（<code>1.7 MB</code> + <code>disk.ext4</code>）</p>
+<pre><code><span class="c-cmt"># 在 WSL 執行一鍵啟動（開機直接進入 s1134568@ubuntu:/$）</span>
+/mnt/c/Users/Richuannnn/shell-lab/boot-qemu.sh
+<span class="c-cmt"># 離開 QEMU：先按 Ctrl-A，放開後再按 X</span></code></pre>
+          <p style="font-size:13.5px; font-weight:700; margin:10px 0 6px; color:var(--navy);">啟動方式 B：Ubuntu VM 本機編譯測試</p>
+<pre><code>gcc -std=gnu11 -Wall -Wextra -Wunused -o mysh mysh.c
+./mysh</code></pre>
+        </div>
+
+        <div>
+          <p style="font-size:13.5px; font-weight:700; margin-bottom:6px; color:var(--navy);">現場依序輸入的完整測試腳本（Demo 檢核）</p>
+<pre><code>uname -a                      <span class="c-cmt"># 驗證 6.6.63-s1134568</span>
+sleep 1                       <span class="c-cmt"># [1] 單一指令阻塞執行</span>
+ls -al /bin | head -n 1       <span class="c-cmt"># [2] 兩段管線，印出第一行</span>
+ls /bin &gt; /tmp/o              <span class="c-cmt"># [3a] 輸出重導向</span>
+cat &lt; /tmp/o | tail -n 3      <span class="c-cmt"># [3b] 輸入重導向 + 管線</span>
+sleep 3 &amp;                     <span class="c-cmt"># [4] 背景執行印 [背景] PID</span>
+jobs                          <span class="c-cmt"># 查看背景工作清單</span>
+es mysh /                     <span class="c-cmt"># [5] 遞迴搜檔 (/bin/mysh)</span>
+calc 12 * 34                  <span class="c-cmt"># 輸出 408</span>
+mypid                         <span class="c-cmt"># 顯示 mysh PID</span>
+hist                          <span class="c-cmt"># 列出最近指令歷史</span>
+!!                            <span class="c-cmt"># 重複執行上一條指令</span></code></pre>
+        </div>
+      </div>
+
+      <div class="card teal">
+        <p><strong>現場補充提醒：</strong>在極限 QEMU <code>mysh</code> 內不解析 <code>*</code> 萬用字元與 <code>&amp;&amp;</code>，測試時請直接逐行輸入完整檔名與路徑；搭配 <code>os-final-report-sections-1-3.docx</code> 可同步對照每頁的口頭講解重點。</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="nav-bar">
+  <div class="nav-group">
+    <button class="nav-btn" id="prevBtn" type="button">← 上一頁</button>
+    <span class="nav-counter" id="counter">01 / 17</span>
+    <button class="nav-btn" id="nextBtn" type="button">下一頁 →</button>
+  </div>
+  <div class="nav-hint">
+    快捷鍵：<kbd>←</kbd> <kbd>→</kbd> 切換投影片 · <kbd>Space</kbd> 下一頁 · <kbd>O</kbd> 目錄總覽 · <kbd>Home</kbd>/<kbd>End</kbd> 首末頁
+  </div>
+  <div class="nav-group">
+    <button class="nav-btn" id="ovBtn" type="button">目錄總覽 (O)</button>
+  </div>
+</footer>
+
+<div class="overview" id="overview" aria-hidden="true">
+  <div class="overview-panel">
+    <div class="overview-head">
+      <strong style="font-size:17px; color:var(--navy);">投影片目錄總覽（點選跳頁，按 Esc 關閉）</strong>
+      <button class="nav-btn" id="ovClose" type="button">關閉 (Esc)</button>
+    </div>
+    <div class="overview-grid" id="ovGrid"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const counter = document.getElementById('counter');
+  const progressFill = document.getElementById('progressFill');
+  const overview = document.getElementById('overview');
+  const ovBtn = document.getElementById('ovBtn');
+  const ovClose = document.getElementById('ovClose');
+  const ovGrid = document.getElementById('ovGrid');
+
+  let current = 0;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function renderOverview() {
+    ovGrid.innerHTML = '';
+    slides.forEach((s, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ov-item' + (i === current ? ' current' : '');
+      btn.innerHTML = `<div class="ov-num">SLIDE ${pad(i + 1)}</div><div class="ov-title">${s.dataset.title || ('Slide ' + (i + 1))}</div>`;
+      btn.addEventListener('click', () => {
+        goTo(i);
+        toggleOverview(false);
+      });
+      ovGrid.appendChild(btn);
+    });
+  }
+
+  function goTo(index) {
+    const next = Math.max(0, Math.min(total - 1, index));
+    slides[current].classList.remove('active');
+    current = next;
+    slides[current].classList.add('active');
+    slides[current].scrollTop = 0;
+
+    counter.textContent = `${pad(current + 1)} / ${pad(total)}`;
+    progressFill.style.width = `${((current + 1) / total) * 100}%`;
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === total - 1;
+    history.replaceState(null, '', `#slide-${current + 1}`);
+  }
+
+  function toggleOverview(force) {
+    const open = typeof force === 'boolean' ? force : !overview.classList.contains('open');
+    if (open) renderOverview();
+    overview.classList.toggle('open', open);
+    overview.setAttribute('aria-hidden', String(!open));
+  }
+
+  prevBtn.addEventListener('click', () => goTo(current - 1));
+  nextBtn.addEventListener('click', () => goTo(current + 1));
+  ovBtn.addEventListener('click', () => toggleOverview(true));
+  ovClose.addEventListener('click', () => toggleOverview(false));
+  overview.addEventListener('click', (e) => { if (e.target === overview) toggleOverview(false); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+    if (overview.classList.contains('open')) {
+      if (e.key === 'Escape' || e.key === 'o' || e.key === 'O') {
+        e.preventDefault();
+        toggleOverview(false);
+      }
+      return;
+    }
+
+    switch (e.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+      case 'PageDown':
+      case ' ':
+        e.preventDefault();
+        goTo(current + 1);
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+      case 'PageUp':
+        e.preventDefault();
+        goTo(current - 1);
+        break;
+      case 'Home':
+        e.preventDefault();
+        goTo(0);
+        break;
+      case 'End':
+        e.preventDefault();
+        goTo(total - 1);
+        break;
+      case 'o':
+      case 'O':
+        e.preventDefault();
+        toggleOverview(true);
+        break;
+    }
+  });
+
+  const match = location.hash.match(/^#slide-(\d+)$/);
+  if (match) {
+    const idx = parseInt(match[1], 10) - 1;
+    if (idx >= 0 && idx < total) goTo(idx);
+    else goTo(0);
+  } else {
+    goTo(0);
+  }
+})();
+</script>
+</body>
+</html>
