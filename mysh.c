@@ -161,9 +161,9 @@ static int builtin(char **argv, int argc)
         return 1;
     }
     if (strcmp(argv[0], "myhelp") == 0) {
-        printf("內建指令：cd pwd es which clear export unset jobs exit mypid myhelp mytime hist calc\n");
-        printf("重複指令：!!  r  !N\n");
-        printf("外部指令：任何在 PATH 裡的程式\n");
+        printf("Builtins: cd pwd es which clear export unset jobs exit mypid myhelp mytime hist calc\n");
+        printf("History: !!  r  !N\n");
+        printf("External: any executable in PATH\n");
         return 1;
     }
     if (strcmp(argv[0], "clear") == 0 || strcmp(argv[0], "cls") == 0) {
@@ -389,7 +389,7 @@ int main(void)
             strcpy(host, "ubuntu");
         if (!getcwd(cwd, sizeof cwd))
             strcpy(cwd, "/");
-        printf("%s@%s:%s$ ", user, host, cwd);
+        printf("[mysh] %s@%s:%s$ ", user, host, cwd);
         fflush(stdout);
 
         if (!fgets(line, sizeof line, stdin))
