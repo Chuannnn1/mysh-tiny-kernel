@@ -5,7 +5,7 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
   cat << 'EOF'
 用法：./boot-qemu.sh [-h|--help]
 
-啟動精簡版 Linux Kernel (bzImage-routeA) 並掛載 ext4 測試碟進入 mysh。
+啟動精簡版 Linux Kernel (bzImage-6.6.63-routeA, 1.7 MB) 並掛載 ext4 測試碟進入 mysh。
 
 進入 s1134568@ubuntu:/$ 後可測試：
   uname -a                 # 檢查核心版本與學號後綴
@@ -24,7 +24,7 @@ DISK="disk-v2.ext4"
 [ -f "$DISK" ] || DISK="disk.ext4"
 
 exec qemu-system-x86_64 \
-  -kernel bzImage-routeA \
+  -kernel bzImage-6.6.63-routeA \
   -device ahci,id=ahci \
   -drive file="$DISK",if=none,id=disk,format=raw \
   -device ide-hd,drive=disk,bus=ahci.0 \

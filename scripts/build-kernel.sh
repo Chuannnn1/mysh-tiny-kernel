@@ -56,7 +56,13 @@ scripts/config --enable CONFIG_ATA
 scripts/config --enable CONFIG_SATA_AHCI
 scripts/config --enable CONFIG_EXT4_FS
 
-# 5. Ubuntu systemd essentials
+# 5. Ubuntu systemd & glibc essentials
+scripts/config --enable CONFIG_MULTIUSER
+scripts/config --enable CONFIG_FUTEX
+scripts/config --enable CONFIG_FILE_LOCKING
+scripts/config --enable CONFIG_FHANDLE
+scripts/config --enable CONFIG_MSDOS_PARTITION
+scripts/config --enable CONFIG_EFI_PARTITION
 scripts/config --enable CONFIG_PROC_FS
 scripts/config --enable CONFIG_SYSFS
 scripts/config --enable CONFIG_TMPFS
@@ -78,6 +84,6 @@ scripts/config --set-str CONFIG_LOCALVERSION "-${STUDENT_ID}"
 make olddefconfig
 
 make -j"$(nproc)" bzImage
-cp arch/x86/boot/bzImage "$OLDPWD/bzImage-routeA" 2>/dev/null || true
+cp arch/x86/boot/bzImage "$OLDPWD/bzImage-${VER}-routeA" 2>/dev/null || true
 ls -lh arch/x86/boot/bzImage
 size vmlinux

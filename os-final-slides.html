@@ -962,6 +962,13 @@ ls -lh /bin/mysh /bin/busybox</code></pre>
             <td><strong>16.6 MB</strong></td>
           </tr>
           <tr>
+            <td><strong>本組路線 A（6.6 GUI 修復版）</strong><br><small style="color:var(--muted)">6.6.63-s1134568-gui（補 FUTEX/SMP/DRM）</small></td>
+            <td><strong>2.3 MB</strong>（2,335,744 B）</td>
+            <td>0 MB（免 initrd）</td>
+            <td>0 MB（無外部模組）</td>
+            <td><strong>2.3 MB</strong></td>
+          </tr>
+          <tr>
             <td><strong>本組路線 A（6.12 LTS）</strong><br><small style="color:var(--muted)">6.12.121-s1134568（含 INET）</small></td>
             <td><strong>2.1 MB</strong>（2,126,848 B）</td>
             <td>0 MB（免 initrd）</td>
@@ -978,9 +985,9 @@ ls -lh /bin/mysh /bin/busybox</code></pre>
           <tr>
             <td><strong>本組路線 B（純 RAM 極限）</strong><br><small style="color:var(--muted)">6.6.63-s1134568（無磁碟/ext4）</small></td>
             <td><strong>861 KB</strong>（881,664 B）</td>
-            <td>31 KB（musl mysh）</td>
+            <td>35 KB（musl mysh, 34,856 B）</td>
             <td>0 MB</td>
-            <td><strong>~0.89 MB</strong></td>
+            <td><strong>~0.90 MB</strong></td>
           </tr>
         </tbody>
       </table>
@@ -997,6 +1004,11 @@ ls -lh /bin/mysh /bin/busybox</code></pre>
             <span>往下砍法 (9.1 MB)</span>
             <div class="bar-track"><div class="bar-fill" style="width:60.7%; background:#d97706;">9.1 MB</div></div>
             <span>-39.3%</span>
+          </div>
+          <div class="bar-row">
+            <span><strong>路線 A GUI (2.3 MB)</strong></span>
+            <div class="bar-track"><div class="bar-fill" style="width:15.3%; background:#7c3aed;">2.3 MB</div></div>
+            <span><strong>-84.7%</strong></span>
           </div>
           <div class="bar-row">
             <span><strong>路線 A 6.12 (2.1 MB)</strong></span>
@@ -1049,12 +1061,20 @@ ls -lh /bin/mysh /bin/busybox</code></pre>
                 <td><strong>2.1 MB</strong><br>(縮 ~76%)</td>
               </tr>
               <tr>
+                <td><strong>6.6.63-gui</strong><br>(路線 A 修復)</td>
+                <td>6,561,884</td>
+                <td>2,294,408</td>
+                <td>516,096</td>
+                <td><strong>9,372,388</strong><br>(~8.94 MB)</td>
+                <td><strong>2.3 MB</strong><br>(縮 ~75%)</td>
+              </tr>
+              <tr>
                 <td><strong>6.6.63</strong><br>(路線 B)</td>
-                <td>4,341,700</td>
-                <td>1,441,680</td>
+                <td>4,342,201</td>
+                <td>1,441,960</td>
                 <td>901,120</td>
-                <td><strong>6,684,500</strong><br>(~6.37 MB)</td>
-                <td><strong>861 KB</strong><br>(縮 ~86%)</td>
+                <td><strong>6,685,281</strong><br>(~6.38 MB)</td>
+                <td><strong>861 KB</strong><br>(縮 ~87%)</td>
               </tr>
             </tbody>
           </table>
@@ -1108,7 +1128,7 @@ ls -lh /bin/mysh /bin/busybox</code></pre>
             <ul>
               <li>標準動態（<code>gcc -Wall</code>）：<code>30,712 B</code>（~30 KB）</li>
               <li>極限動態（<code>gcc -Os -s</code> + <code>strip</code>）：<strong>14 – 15 KB</strong></li>
-              <li><code>glibc</code> 靜態：<code>883 KB</code> → <strong><code>musl-gcc -Os -static -s</code>：62 KB</strong>（壓縮進 <code>initramfs</code> 僅 <strong>31 KB</strong>，縮減 93%）</li>
+              <li><code>glibc</code> 靜態：<code>883 KB</code> → <strong><code>musl-gcc -Os -static -s</code>：66 KB（67,504 B）</strong>（壓縮進 <code>initramfs</code> 僅 <strong>35 KB / 34,856 B</strong>，縮減 92.5%）</li>
             </ul>
           </div>
         </div>
