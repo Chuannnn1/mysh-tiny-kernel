@@ -1,5 +1,11 @@
 # mysh-tiny-kernel
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Linux Kernel](https://img.shields.io/badge/Linux%20Kernel-6.6.63%20%7C%206.12.121-FCC624?logo=linux&logoColor=black)](./scripts/build-kernel.sh)
+[![Language: C11](https://img.shields.io/badge/Language-C11%20POSIX-A8B9CC?logo=c&logoColor=black)](./mysh.c)
+[![Kernel Size](https://img.shields.io/badge/Kernel%20Size-1.7%20MB%20(0%20modules)-22c55e)](#2-實測成果總覽)
+[![GitHub Pages](https://img.shields.io/badge/Docs-GitHub%20Pages-2563eb?logo=github&logoColor=white)](https://chuannnn1.github.io/mysh-tiny-kernel/)
+
 極簡 **POSIX C Shell (`mysh`)** 與 **Linux `tinyconfig` 極限瘦身 Kernel** 實作專案。
 
 以 Linux 官方最小設定 `make tinyconfig` 為起點，採**正向加法**僅將固定硬體與 Ubuntu `systemd` 必備驅動直接內建（`=y`），關閉動態核心模組（`# CONFIG_MODULES is not set`，`=m` 為 `0`），在 **Oracle VirtualBox（Ubuntu 26.04.1 LTS）** 與 **QEMU** 中實測免 `initrd` 直接掛載 `ext4` 根目錄開機，並搭配自製 C Shell `mysh` 展示完整的系統呼叫與使用者空間互動。
